@@ -1,31 +1,34 @@
-# Service stack: the FastAPI app, the model server it calls over HTTP, and the
-# Qdrant vector database, with generation enabled for /ask. With
+# Service stack: the FastAPI app and the Qdrant vector database, with answers for
+# /ask from Gemini over its OpenAI-compatible API (LLM_API_KEY in .env). With
 # COMPOSE_PROFILES=proxy, Caddy serves the app over HTTPS at APP_DOMAIN; with
-# monitoring, Prometheus and Grafana run too (docs/observability.md).
-# How to start, check and troubleshoot it on Jetstream2:
-# docs/deployment.md
+# monitoring, Prometheus and Grafana run too (docs/observability.md); with
+# local-llm, llama.cpp serves Qwen2.5-1.5B on this machine instead of Gemini.
+# How to start, check and troubleshoot it: docs/deployment.md
 #
-# Fresh clone on the instance:   docker compose up -d
-# Defaults come from .env.production.example (no secrets). Put overrides and any
-# hosted-API key in an untracked .env; its values win over the example file and
-# over the LLM_* defaults below. The first start downloads the model weights.
+# Fresh clone:   put LLM_API_KEY=<Gemini key> in .env, then docker compose up -d
+# Defaults come from .env.production.example (no secrets). Put overrides and the
+# API key in an untracked .env; its values win over the example file and over the
+# LLM_* defaults below.
 #
+# To answer with the local model instead, put these in .env (llama.cpp needs about
+# 3 GB of memory and 2 CPUs; the first start downloads the weights):
+#   COMPOSE_PROFILES=local-llm
+#   LLM_BASE_URL=http://llm:8080/v1
+#   LLM_MODEL=qwen2.5-1.5b-instruct
+#   LLM_MAX_TOKENS=256
+#   LLM_REASONING_EFFORT=
 # The model server is llama.cpp rather than Ollama because the Ollama image alone
-# (3.78 GB) does not fit next to a model on the 20 GB m3.small root disk.
-# To use another OpenAI-compatible model server instead, set LLM_BASE_URL and
-# LLM_MODEL in .env (docs/configuration.md).
+# is 3.78 GB.
 #
 # Ingestion output, Qdrant storage and the embedding model cache live in named
-# Docker volumes, so the stack runs the same on any machine with Docker. On TEAM02,
-# Docker's own storage (/var/lib/docker, /var/lib/containerd) is bind-mounted from
-# the 40 GB Jetstream2 volume, so these volumes land there and not on the root
-# disk; see "Data volume" in docs/deployment.md.
+# Docker volumes, so the stack runs the same on any machine with Docker.
 
 services:
   # Puts the pinned GGUF in llm-models before llm starts, so "docker compose up -d"
   # works on a fresh clone. With the file already there from the same commit it
   # exits at once without contacting Hugging Face.
   llm-weights:
+    profiles: [local-llm]
     image: ${APP_IMAGE:-student-visa-guide-app}  # the app's image
     build: .
     user: "0"  # the llm-models volume belongs to root
@@ -37,6 +40,7 @@ services:
     restart: "no"
 
   llm:
+    profiles: [local-llm]
     image: ghcr.io/ggml-org/llama.cpp:server@sha256:f41d47eee678c02656eefc9ed8cce76cab584aa7032805eeef0e6639fcfda485
     depends_on:
       llm-weights:
@@ -104,10 +108,10 @@ services:
         required: false
     environment:
       LLM_PROVIDER: ${LLM_PROVIDER:-openai}
-      LLM_BASE_URL: ${LLM_BASE_URL:-http://llm:8080/v1}
-      LLM_MODEL: ${LLM_MODEL:-qwen2.5-1.5b-instruct}
-      # Leave room for short answers with citations; keep the prototype bounded.
-      LLM_MAX_TOKENS: ${LLM_MAX_TOKENS:-256}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://generativelanguage.googleapis.com/v1beta/openai/}
+      LLM_MODEL: ${LLM_MODEL:-gemini-3.5-flash-lite}
+      # Gemini counts its thinking in this budget; 256 is enough for llama.cpp.
+      LLM_MAX_TOKENS: ${LLM_MAX_TOKENS:-1024}
       QDRANT_URL: ${QDRANT_URL:-http://qdrant:6333}
       EMBED_CACHE_DIR: /embed-cache
       GENERATION_ENABLED: ${GENERATION_ENABLED:-true}
@@ -123,6 +127,7 @@ services:
     depends_on:
       llm:
         condition: service_healthy
+        required: false  # only runs with the local-llm profile
       qdrant:
         condition: service_healthy
     restart: unless-stopped
@@ -201,8 +206,6 @@ services:
       - path: .env.production.example
         required: true
       - path: .env
-        required: false
-      - path: .env.backup  # BACKUP_GITHUB_TOKEN: only jobs gets it, never the app
         required: false
     environment:
       QDRANT_URL: ${QDRANT_URL:-http://qdrant:6333}

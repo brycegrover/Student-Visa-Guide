@@ -142,6 +142,8 @@ class OpenAICompatibleClient:
             "temperature": self.settings.temperature,
             "stream": False,
         }
+        if self.settings.reasoning_effort is not None:
+            payload["reasoning_effort"] = self.settings.reasoning_effort
         deadline = self._clock() + self.settings.timeout_s
         for attempt in range(self.settings.max_retries + 1):
             remaining = deadline - self._clock()
@@ -245,7 +247,8 @@ class OpenAICompatibleClient:
                 for item in listed
             ):
                 raise ValueError("invalid model listing")
-            names = {item["id"] for item in listed}
+            # Gemini lists "models/<name>" but takes "<name>" in requests.
+            names = {item["id"].removeprefix("models/") for item in listed}
         except (ValueError, KeyError, TypeError) as exc:
             raise ModelClientError(
                 "unexpected model listing from model server"
@@ -357,6 +360,7 @@ def build_model_client(settings: Settings) -> ModelClient:
                 "base_url": llm.primary_base_url,
                 "model": llm.primary_model,
                 "api_key": None,
+                "reasoning_effort": None,
                 "timeout_s": llm.primary_timeout_s,
                 "connect_timeout_s": llm.primary_connect_timeout_s,
                 "max_retries": 0,  # a failure goes to the fallback, not a retry

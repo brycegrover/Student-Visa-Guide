@@ -184,6 +184,21 @@ def test_generate_sends_openai_request_and_returns_text() -> None:
     assert body["stream"] is False
 
 
+def test_reasoning_effort_is_sent_only_when_set() -> None:
+    """Gemini gets reasoning_effort; llama.cpp, with it unset, never sees the key."""
+    seen: list[httpx2.Request] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        seen.append(request)
+        return completion("ok")
+
+    make_client(handler).generate("hi")
+    make_client(handler, reasoning_effort="low").generate("hi")
+
+    assert "reasoning_effort" not in json.loads(seen[0].content)
+    assert json.loads(seen[1].content)["reasoning_effort"] == "low"
+
+
 def test_no_authorization_header_without_api_key() -> None:
     """Local servers such as Ollama get no credential."""
     seen: list[httpx2.Request] = []
@@ -355,6 +370,14 @@ def test_retries_stop_when_the_time_budget_is_spent() -> None:
         make_client(handler, time, timeout_s=6).generate("hi")
     assert time.sleeps == [4.0]  # a second 4 s wait would end past 6 s
     assert len(calls) == 2
+
+
+@pytest.mark.parametrize("listed_id", ["gemini-flash", "models/gemini-flash"])
+def test_ping_accepts_gemini_model_ids(listed_id: str) -> None:
+    """Gemini's /models lists ids as "models/<name>"; both forms count as present."""
+    handler, _ = answers(httpx2.Response(200, json={"data": [{"id": listed_id}]}))
+
+    make_client(handler, model="gemini-flash").ping()
 
 
 def test_ping_is_not_retried() -> None:

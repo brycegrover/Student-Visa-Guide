@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Deploy a release, or roll back by deploying an older one: the same command.
-# Usage, on TEAM02 from the repo root: scripts/deploy.sh v0.2.0
+# Usage, on the server from the repo root: scripts/deploy.sh v0.2.0
 #
 # 1. Check out the release tag, so compose.yml and the Caddyfile match the image.
 # 2. Pull ghcr.io/brycegrover/student-visa-guide:<version> and record its digest.
 # 3. Pin that digest in .env as APP_IMAGE, so restarts and reboots keep it.
 # 4. Run pending catalog migrations (each backs the catalog up first), and put the
-#    pinned GGUF in the llm-models volume (a no-op once it is there).
+#    pinned GGUF in the llm-models volume with the local-llm profile (a no-op once
+#    it is there).
 # 5. Start the stack on the image, reload Caddy and Prometheus config, wait for
 #    /ready, check /health reports <version>.
 # 6. Run the evaluation set against it (SKIP_EVAL=1 skips, e.g. in an emergency).
@@ -44,8 +45,10 @@ main() {  # a function, so bash has read all of it before git checkout changes t
 
   docker compose run --rm --no-deps -T jobs python -m myapp.ingest.catalog migrate ||
     fail "catalog migration failed" "$previous"
-  docker compose run --rm --no-deps -T --user 0 jobs python -m myapp.llm_weights ||
-    fail "could not put the model weights in place" "$previous"
+  if docker compose config --services | grep -qx llm; then  # only with the local-llm profile
+    docker compose run --rm --no-deps -T --user 0 jobs python -m myapp.llm_weights ||
+      fail "could not put the model weights in place" "$previous"
+  fi
   # 600 s: llm's health check allows 120 s + 30 x 10 s, e.g. to download new weights
   docker compose up -d --no-build --wait --wait-timeout 600 ||
     fail "the stack did not become healthy" "$previous"

@@ -43,6 +43,9 @@ class ModelSettings(BaseSettings):
     retry_max_wait_s: float = Field(default=10.0, gt=0)  # longer Retry-After: give up
     max_tokens: int = Field(default=512, gt=0)
     temperature: float = Field(default=0.0, ge=0.0, le=2.0)
+    # Sent as reasoning_effort only when set. Gemini counts thinking against
+    # max_tokens, so "low" leaves room for the answer; llama.cpp leaves it unset.
+    reasoning_effort: Literal["none", "minimal", "low", "medium", "high"] | None = None
 
     # A bigger model tried first, such as the class Qwen 14B on a GPU, which is only
     # up when the instructors run it. On any failure the answer comes from the model
@@ -57,6 +60,14 @@ class ModelSettings(BaseSettings):
     # so the whole stack is configured from one documented set of variables.
     device: Literal["cpu", "cuda", "auto"] = "cpu"
     cache_dir: Path = Path("/models")
+
+    @field_validator("reasoning_effort", mode="before")
+    @classmethod
+    def blank_reasoning_effort_is_unset(cls, value: object) -> object:
+        """Treat a blank LLM_REASONING_EFFORT, as in a local-llm .env, as unset."""
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
 
 
 class Settings(BaseSettings):

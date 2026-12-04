@@ -37,6 +37,7 @@ anywhere.
 | `LLM_RETRY_MAX_WAIT_S` | `10` | Longest wait between tries; a longer `Retry-After` means give up at once. |
 | `LLM_MAX_TOKENS` | `512` | Must be positive. |
 | `LLM_TEMPERATURE` | `0.0` | Between 0 and 2. |
+| `LLM_REASONING_EFFORT` | unset | `none`, `minimal`, `low`, `medium` or `high`, sent as `reasoning_effort`; blank means unset. Gemini counts thinking against `LLM_MAX_TOKENS`, so it runs with `low`. |
 | `LLM_DEVICE` | `cpu` | `cpu`, `cuda` or `auto`. Checked but not used: the CPU llama.cpp container ignores it. |
 | `LLM_CACHE_DIR` | `/models` | Checked but not used: compose.yml sets llama.cpp's cache with `LLAMA_CACHE=/models`. |
 | `LLM_PRIMARY_BASE_URL` | unset | Optional: a bigger model on another OpenAI-compatible server, tried first. Unset (as on TEAM02): only the model above. |
@@ -44,9 +45,12 @@ anywhere.
 | `LLM_PRIMARY_TIMEOUT_S` / `LLM_PRIMARY_CONNECT_TIMEOUT_S` | `60` / `2` | Its limits; it is not retried, the fallback answers instead. |
 | `LLM_PRIMARY_COOLDOWN_S` | `60` | After a failure, requests skip the primary for this long. |
 
-Those are the code defaults. Under Compose they're set for the llama.cpp container
-(`LLM_PROVIDER=openai`, `LLM_BASE_URL=http://llm:8080/v1`,
-`LLM_MODEL=qwen2.5-1.5b-instruct`, `LLM_MAX_TOKENS=256`).
+Those are the code defaults. Under Compose they're set for Gemini
+(`LLM_PROVIDER=openai`,
+`LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/`,
+`LLM_MODEL=gemini-3.5-flash-lite`, `LLM_MAX_TOKENS=1024`, `LLM_REASONING_EFFORT=low`),
+with the key in `.env` as `LLM_API_KEY`. The local llama.cpp model needs the
+`local-llm` profile and the settings listed at the top of `compose.yml`.
 
 Model failures reach `/admin/generate` callers as `504` (timeout), `503` (server
 unreachable or erroring, with `Retry-After: 30`) or `502` (malformed reply). `/ask`
@@ -105,7 +109,7 @@ LLM_MODEL=qwen2.5:1.5b-instruct
 ```
 
 To try a bigger model first and keep the local one as a fallback, set
-`LLM_PRIMARY_BASE_URL` instead (see the table above). TEAM02 sets neither.
+`LLM_PRIMARY_BASE_URL` instead (see the table above).
 
 Then run `docker compose up -d` again. See [docs/model-serving.md](model-serving.md).
 

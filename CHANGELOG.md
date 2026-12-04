@@ -17,9 +17,18 @@ https://visa.brycegrover.com.
 - Backups go to a Cloud Storage bucket, using the VM's service account, instead of
   GitHub releases with a token. Old GitHub data releases still restore with
   `--from-dir`.
-- Only https://brycegrover.com may show the app in an iframe (`APP_FRAME_ANCESTORS`).
+- Only https://brycegrover.com may show the app in an iframe (`APP_FRAME_ANCESTORS`);
+  inside one, the page shows only the tool and a link to open the full page.
+- Answers take 5 to 6 s, down from 18.7 s for a first answer on Jetstream2.
 
 ### Added
+- A redesigned page. Pointing at a sentence of the answer lights the passages behind
+  it, and pointing at a passage lights the sentences that rest on it; a sentence that
+  failed the citation check is underlined in place. Selecting a source number opens
+  the passage and marks the figures the sentence states. The answer and a citation can
+  be copied, the answer prints with its passages, `/` jumps to the question, and the
+  page follows the system's light or dark setting. A placeholder holds the layout while
+  an answer loads, so nothing jumps.
 - `scripts/gcp/create.sh` and `scripts/gcp/install.sh` set up the VM, bucket, address
   and firewall, and install the app, from nothing.
 - `LLM_REASONING_EFFORT`, sent as `reasoning_effort` when set.

@@ -4,6 +4,17 @@ What changed for users in each release. The version lives in `pyproject.toml`;
 each release is a Git tag (`v0.2.0`) and an image in the GitHub Container Registry
 under the same tag. How to cut and deploy one: [docs/deployment.md](docs/deployment.md#release-and-deploy).
 
+## 1.0.1
+
+### Security
+- Qdrant 1.20.3 (was 1.19.2), the current release, with updated Debian packages. A
+  Docker Scout scan of 1.19.2 listed 3 critical, 41 high and 19 medium findings. The
+  critical ones were in an SBOM file listing the tools that built Qdrant's dashboard,
+  not in anything the image runs, and Qdrant is not reachable from outside the VM.
+  The server now matches the Python client, which was already 1.20. Qdrant upgrades
+  the stored collections in place on its first start, and backups made with 1.19
+  still restore.
+
 ## 1.0.0
 
 The app moves from the course's Jetstream2 instance to its own Google Cloud VM, at

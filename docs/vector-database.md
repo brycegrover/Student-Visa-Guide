@@ -10,7 +10,7 @@ for developing the retrieval module locally.
 
 ```bash
 docker run -d --name qdrant --restart unless-stopped -p 6333:6333 \
-  -v qdrant_data:/qdrant/storage qdrant/qdrant:v1.19.2
+  -v qdrant_data:/qdrant/storage qdrant/qdrant:v1.20.3
 ```
 
 The image is pinned so the server stays within one minor version of

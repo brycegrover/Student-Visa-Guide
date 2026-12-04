@@ -1,8 +1,14 @@
 """The prototype page and assets must ship with the same API package."""
 
+import re
+from pathlib import Path
+
 from fastapi.testclient import TestClient
 
+import myapp
 from myapp.app import VERSION, app
+
+WEB = Path(myapp.__file__).parent / "web"
 
 
 def test_web_page_and_local_assets_are_served() -> None:
@@ -24,6 +30,30 @@ def test_page_is_revalidated_and_its_assets_are_cached_per_release() -> None:
     pinned = client.get(f"/assets/app.js?v={VERSION}")
     assert "immutable" in pinned.headers["cache-control"]
     assert client.get("/assets/app.js").headers["cache-control"] == "no-cache"
+
+
+def test_fonts_ship_with_the_page_and_are_cached() -> None:
+    """The page loads its fonts from this app, so it calls no other site."""
+    client = TestClient(app)
+    page = client.get("/").text
+    css = client.get("/assets/app.css").text
+    fonts = sorted(p.name for p in (WEB / "fonts").glob("*.woff2"))
+    assert len(fonts) == 2
+    for name in fonts:
+        assert f"/assets/fonts/{name}" in page  # preloaded
+        assert f'url("fonts/{name}")' in css
+        served = client.get(f"/assets/fonts/{name}")
+        assert served.status_code == 200
+        assert "immutable" in served.headers["cache-control"]
+    assert "https://" not in css
+    assert "//fonts." not in page
+
+
+def test_every_id_the_script_looks_up_is_in_the_page() -> None:
+    page = (WEB / "index.html").read_text()
+    script = (WEB / "app.js").read_text()
+    for wanted in set(re.findall(r'\$\("([\w-]+)"\)', script)):
+        assert f'id="{wanted}"' in page, wanted
 
 
 def test_answers_are_never_cached() -> None:

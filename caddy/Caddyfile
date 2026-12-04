@@ -1,5 +1,6 @@
 {$APP_DOMAIN:localhost} {
 	encode gzip
+	header Content-Security-Policy "frame-ancestors 'self' {$APP_FRAME_ANCESTORS}" # who may embed the app
 	respond /metrics 404 # Prometheus scrapes the app directly; the public never sees it
 	reverse_proxy app:8000 {
 		transport http {

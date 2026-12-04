@@ -108,7 +108,7 @@ deploy is kept for comparison (its speed is not comparable: the laptop has a GPU
 | Correct source ranked first | 15/20 | 16/21 | 16/21 |
 | Answers that passed | 19/21 | 20/22 | 20/22 |
 | Answers with inline citations | 18/20 | 19/21 | 19/21 |
-| Declined when it should | not recorded | 4/4 | 4/4 |
+| Declined when it should | 4/4 | 4/4 | 4/4 |
 | Sentences backed by their source | not measured | 26/58 | 19/62 |
 | Median seconds per question | 22.0 | 0.5 | 23.0 |
 

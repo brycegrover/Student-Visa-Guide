@@ -17,6 +17,7 @@
 #   LLM_MODEL=qwen2.5-1.5b-instruct
 #   LLM_MAX_TOKENS=256
 #   LLM_REASONING_EFFORT=
+#   GENERATION_MAX_CONCURRENT=2
 # The model server is llama.cpp rather than Ollama because the Ollama image alone
 # is 3.78 GB.
 #
@@ -116,8 +117,8 @@ services:
       EMBED_CACHE_DIR: /embed-cache
       GENERATION_ENABLED: ${GENERATION_ENABLED:-true}
       GENERATION_MAX_CONTEXT_CHARS: ${GENERATION_MAX_CONTEXT_CHARS:-6000}
-      # Same number as llama.cpp's slots, so the app never overfills them.
-      GENERATION_MAX_CONCURRENT: ${LLM_PARALLEL:-2}
+      # Answers written at once; the rest queue. With local-llm, set it to LLM_PARALLEL.
+      GENERATION_MAX_CONCURRENT: ${GENERATION_MAX_CONCURRENT:-8}
       GENERATION_QUEUE_TIMEOUT_S: ${GENERATION_QUEUE_TIMEOUT_S:-60}
       FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}  # "*" only behind Caddy
     volumes:
@@ -137,6 +138,7 @@ services:
     profiles: [proxy]
     environment:
       APP_DOMAIN: ${APP_DOMAIN:-localhost}
+      APP_FRAME_ANCESTORS: ${APP_FRAME_ANCESTORS:-}  # sites that may show the app in an iframe
     ports:
       - "80:80"
       - "443:443"

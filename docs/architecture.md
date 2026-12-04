@@ -1,8 +1,10 @@
 # Architecture
 
-The system as built, revised from Deliverable 2. Each part carries its status on
-Dec 1 (v0.9.0): **built**, **in progress**, or **not built**; every part shown is
-now built.
+The system as built: revised from Deliverable 2, then moved from the course's
+Jetstream2 instance to a Google Cloud VM in 1.0. Each part carries its status on
+Dec 4 (v1.0.1): **built**, **in progress**, or **not built**; every part shown is
+built, and two are switched off on the VM (llama.cpp and Prometheus with Grafana). The
+team's Jetstream2 setup is in [history/jetstream2-deployment.md](history/jetstream2-deployment.md).
 The diagrams are SVG and PNG in [architecture/](architecture/); to change one, open
 `architecture/architecture.drawio` in [draw.io](https://app.diagrams.net) (two pages,
 one per diagram) and export both formats again.
@@ -16,23 +18,25 @@ one per diagram) and export both formats again.
   after every deploy, and one-command deploys and rollbacks.
 - **Execution.** One page at `/`, an HTTPS API behind Caddy, and a backend that
   retrieves, reranks and gates on relevance, waits for a model slot, generates with
-  Qwen2.5-1.5B on llama.cpp, and checks every answer sentence against the passage it
-  cites. When the model is down or busy, the
+  Gemini 3.5 Flash-Lite over its API, and checks every answer sentence against the
+  passage it cites. When the model is down or busy, the
   user still gets the matching passages.
-- **State.** Code and releases live in GitHub and GHCR; data, models and the
-  certificate live in named Docker volumes on TEAM02's 40 GB volume; backups go to
-  GitHub releases, off the instance, uploaded by hand until the repository has a
-  token for it (#55).
+- **State.** Code and releases live in GitHub and GHCR; data, embedding models and
+  the certificate live in named Docker volumes on the VM's 30 GB disk; backups go to a
+  Cloud Storage bucket every week, and the disk is snapshotted every day. The Gemini
+  key is the one secret, in the VM's `.env`.
 
 ## Technical architecture: components, data flow, deployment
 
 ![Technical architecture](architecture/technical-architecture.svg)
 
-Only Caddy is reachable from the internet, on 80 and 443. The app listens on
-127.0.0.1:8000, and Qdrant (6333) and llama.cpp (8080) are not published at all. CI
-builds and smoke-tests every commit and publishes images to GHCR;
-`scripts/deploy.sh <version>` pulls a release by tag and pins its digest on TEAM02
-([runbook](runbook.md#deploy-a-release)).
+Only Caddy is reachable from the internet, on 80 and 443; SSH goes through Google's
+IAP tunnel. The app listens on 127.0.0.1:8000, and Qdrant (6333) is not published at
+all. The app sends each prompt to the Gemini API over HTTPS. CI builds and
+smoke-tests every commit and publishes images to GHCR; `scripts/deploy.sh <version>`
+pulls a release by tag and pins its digest on the VM
+([runbook](runbook.md#deploy-a-release)). The jobs container backs up to Cloud
+Storage with the VM's service account, which can reach that bucket and nothing else.
 
 ## Where each time limit sits
 
@@ -43,13 +47,14 @@ clear message instead of a page that hangs.
 | --- | --- | --- | --- |
 | Page waiting for `/ask` | 210 s | "The answer took too long" | `web/app.js` |
 | Caddy waiting for the app | 200 s (connect 5 s) | 504, "The answer took too long" | `caddy/Caddyfile` |
-| Waiting for one of 2 model slots | 60 s | the passages, status `model_unavailable` | `GENERATION_QUEUE_TIMEOUT_S` |
-| Optional primary model, when `LLM_PRIMARY_BASE_URL` is set (not on TEAM02) | 60 s (connect 2 s), then skipped for 60 s | an answer from the local 1.5B instead | `LLM_PRIMARY_TIMEOUT_S`, `LLM_PRIMARY_CONNECT_TIMEOUT_S`, `LLM_PRIMARY_COOLDOWN_S` |
+| Waiting for one of 8 model slots | 60 s | the passages, status `model_unavailable` | `GENERATION_QUEUE_TIMEOUT_S` |
+| Optional primary model, when `LLM_PRIMARY_BASE_URL` is set (not on the VM) | 60 s (connect 2 s), then skipped for 60 s | an answer from the main model instead | `LLM_PRIMARY_TIMEOUT_S`, `LLM_PRIMARY_CONNECT_TIMEOUT_S`, `LLM_PRIMARY_COOLDOWN_S` |
 | Model call, retries included | 120 s (connect 5 s) | the passages, status `model_unavailable` | `LLM_TIMEOUT_S`, `LLM_CONNECT_TIMEOUT_S` |
 | Qdrant search or readiness check | 5 s (60 s in the jobs container) | 503 with `Retry-After` | `QDRANT_TIMEOUT_S` (#66) |
 | eCFR download (jobs only) | 30 s per request, retried with backoff | the job fails and can be rerun | `INGEST_REQUEST_TIMEOUT_S` |
 
-The slowest normal answer takes about 48 s (two questions at once on two CPUs), so
+With Gemini the slowest answer in the 1.0.1 test run took 13.8 s; with Qwen on
+Jetstream2 it was about 48 s (two questions at once on two CPUs). Either way,
 60 s + 120 s leaves room for a full retry budget while staying under Caddy's 200 s.
 Measurements are in [deployment.md](deployment.md#time-limits-and-retries).
 
@@ -65,10 +70,12 @@ process, so running two replicas behind one Kubernetes Service would break them:
 
 The fix is to move both out of the process. Rate limits go in Redis (a counter per
 client and window with an expiry), or at the ingress, which most controllers can
-rate-limit per client address. Answer slots become the model server's job: run
-llama.cpp as its own Deployment with `--parallel` set to the slots it has, and let
-the app wait on it with the existing time limits, or put a small shared queue in
-front of it. Qdrant is already a separate service and the app keeps nothing else
+rate-limit per client address. With Gemini, the answer slots only keep the app
+inside its API rate limit, so each replica's `GENERATION_MAX_CONCURRENT` can be the
+total divided by the number of replicas. With the local model they become the model
+server's job: run llama.cpp as its own Deployment with `--parallel` set to the slots
+it has, and let the app wait on it with the existing time limits, or put a small
+shared queue in front of it. Qdrant is already a separate service and the app keeps nothing else
 between requests, so nothing else changes. Caddy's job moves to the ingress
 controller and cert-manager.
 
@@ -94,3 +101,8 @@ controller and cert-manager.
 | Headings and visa tags versioned with the text (0.9.0) | A 2023 question shows its 2023 heading (#48.10) |
 | A code check of every answer sentence (0.9.0) | Show which sentences their source doesn't back (#57 cause 4) |
 | 👍/👎 on answers and the data's date on the page (0.9.0) | Learn which answers are wrong; show how current the rules are (#48.7, #48.4) |
+| A Google Cloud VM instead of Jetstream2, set up by two scripts (1.0) | Stays up for the portfolio; `scripts/gcp/create.sh` and `install.sh` rebuild it from nothing |
+| Gemini instead of Qwen2.5-1.5B on llama.cpp (1.0) | The same 24/26 at a median 5.6 s instead of about 22 s, on a smaller VM; llama.cpp stays as the `local-llm` profile |
+| Backups to Cloud Storage with the VM's service account (1.0) | Automatic weekly backups with no token to manage; daily disk snapshots on top |
+| A page that links each sentence to its passage (1.0) | See which rule backs which sentence, and where the check found a problem |
+| Qdrant 1.20.3 (1.0.1) | No critical findings in the image, and the server matches the client |

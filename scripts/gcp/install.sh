@@ -3,6 +3,8 @@
 # Safe to run again: each step is skipped once it is done.
 #
 # 1. Write .env: asks for the Gemini API key, makes the admin key, sets the domain.
+#    Everything after this runs in the background, logged to ~/install.log, so a
+#    dropped SSH connection does not stop it (INSTALL_FOREGROUND=1 keeps it here).
 # 2. Pull the image CI published for this commit (or build it if there is none).
 # 3. Get the data: restore the newest backup from the bucket, or, with no backup
 #    yet, build the index from eCFR (about 30 minutes on an e2-medium).
@@ -47,6 +49,14 @@ ENV
 fi
 grep -vE '^(LLM_API_KEY|APP_ADMIN_API_KEY)=' .env
 
+if [[ -z "${INSTALL_FOREGROUND:-}" ]]; then
+  INSTALL_FOREGROUND=1 setsid nohup "$PWD/scripts/gcp/install.sh" > ~/install.log 2>&1 < /dev/null &
+  echo
+  echo "The rest runs in the background, so you can disconnect. Follow it with:"
+  echo "  tail -f ~/install.log      (Ctrl+C stops watching, not the install)"
+  exit 0
+fi
+
 step "Image"
 image=$REGISTRY:sha-$(git rev-parse HEAD)
 if docker pull --quiet "$image" >/dev/null 2>&1; then
@@ -61,6 +71,10 @@ else
 fi
 
 step "Data"
+if [[ -n "$(docker ps -q --filter name=jobs-run)" ]]; then
+  echo "a jobs container is still running (docker ps); wait for it, then run this again" >&2
+  exit 1
+fi
 docker compose up -d --wait qdrant
 has_index() {
   docker compose run --rm -T jobs python -c "

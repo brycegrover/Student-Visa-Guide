@@ -38,11 +38,16 @@ exists g storage buckets describe "gs://$BUCKET" ||
   g storage buckets create "gs://$BUCKET" --location "$REGION" \
     --uniform-bucket-level-access --public-access-prevention
 for attempt in 1 2 3 4 5 6; do  # a new service account takes a few seconds to be known
-  g storage buckets add-iam-policy-binding "gs://$BUCKET" \
-    --member "serviceAccount:$SA_EMAIL" --role roles/storage.objectAdmin >/dev/null && break
-  [[ $attempt -lt 6 ]] || { echo "could not give $SA_EMAIL access to gs://$BUCKET" >&2; exit 1; }
-  sleep 10
+  if [[ $attempt -lt 6 ]]; then
+    g storage buckets add-iam-policy-binding "gs://$BUCKET" \
+      --member "serviceAccount:$SA_EMAIL" --role roles/storage.objectAdmin >/dev/null 2>&1 && break
+    sleep 10
+  else  # the last try shows its error
+    g storage buckets add-iam-policy-binding "gs://$BUCKET" \
+      --member "serviceAccount:$SA_EMAIL" --role roles/storage.objectAdmin >/dev/null
+  fi
 done
+echo "$SA_EMAIL can read and write gs://$BUCKET"
 
 step "Static IP"
 exists g compute addresses describe "$NAME-ip" --region "$REGION" ||

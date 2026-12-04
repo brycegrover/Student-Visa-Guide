@@ -11,7 +11,7 @@ should show `127.0.0.1:8000->8000/tcp` for the app and `0.0.0.0` only for Caddy.
 **HTTPS.** Caddy (the `proxy` profile) gets and renews a certificate for
 `APP_DOMAIN` and redirects http to https, so questions, which can describe a user's
 visa status and plans, are encrypted on the way. Setup is in
-[docs/deployment.md](deployment.md#https-with-caddy-first-time-only).
+[docs/deployment.md](deployment.md#https-with-caddy).
 
 | Variable (in `.env`) | Default | Meaning |
 | --- | --- | --- |

@@ -4,6 +4,30 @@ What changed for users in each release. The version lives in `pyproject.toml`;
 each release is a Git tag (`v0.2.0`) and an image in the GitHub Container Registry
 under the same tag. How to cut and deploy one: [docs/deployment.md](docs/deployment.md#release-and-deploy).
 
+## 1.0.0
+
+The app moves from the course's Jetstream2 instance to its own Google Cloud VM, at
+https://visa.brycegrover.com.
+
+### Changed
+- Answers come from Gemini (`gemini-3.5-flash-lite`) over its OpenAI-compatible API
+  instead of Qwen2.5-1.5B on llama.cpp. llama.cpp is now the optional `local-llm`
+  Compose profile.
+- Up to 8 answers are written at once, up from 2 (the limit matched llama.cpp's slots).
+- Backups go to a Cloud Storage bucket, using the VM's service account, instead of
+  GitHub releases with a token. Old GitHub data releases still restore with
+  `--from-dir`.
+- Only https://brycegrover.com may show the app in an iframe (`APP_FRAME_ANCESTORS`).
+
+### Added
+- `scripts/gcp/create.sh` and `scripts/gcp/install.sh` set up the VM, bucket, address
+  and firewall, and install the app, from nothing.
+- `LLM_REASONING_EFFORT`, sent as `reasoning_effort` when set.
+
+### Documentation
+- `docs/deployment.md` and `docs/runbook.md` describe the Google Cloud VM. The team's
+  Jetstream2 versions are kept in `docs/history/`.
+
 ## 0.9.2
 
 ### Fixed
@@ -63,7 +87,7 @@ under the same tag. How to cut and deploy one: [docs/deployment.md](docs/deploym
 
 The root causes behind the Homework 3 findings (#57, causes 1, 2, 4, 5 and 6). This
 release needs a catalog migration and a new index; see
-[the runbook](docs/runbook.md#rebuild-the-index-for-090).
+[the runbook](docs/history/jetstream2-runbook.md#rebuild-the-index-for-090).
 
 ### Added
 - 22 CFR 62, the J-1 Exchange Visitor Program, is indexed, with every amendment

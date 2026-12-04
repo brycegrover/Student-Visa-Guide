@@ -71,7 +71,7 @@ then `docker compose build --no-cache app`, then removed the line.
 The two times are close since uv installs everything in under a second. Most of the
 time is copying the venv (~400 MB) into the final image, which happens both times.
 
-`docker system df` is in [deployment.md](deployment.md#measured-on-team02).
+`docker system df` is in [the Jetstream2 deployment notes](history/jetstream2-deployment.md#measured-on-team02).
 
 ### Earlier image (before scikit-learn)
 

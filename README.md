@@ -3,8 +3,12 @@
 **Team:** Bryce Grover, Juncheng (Jeremy) Han, Kye Toussaint, Tianwei Shi and Tianyu
 Zhao. DSAN 6700 (Georgetown), final project, fall 2026.
 
-**Live:** https://team02.cis240466.projects.jetstream-cloud.org (when the TEAM02
-instance is running). **Release:** v0.9.1 ([CHANGELOG.md](CHANGELOG.md)).
+This repository is Bryce Grover's copy of the team's project, moved from the course's
+Jetstream2 instance to Google Cloud and maintained after the course. The full history,
+with every teammate's commits, is kept.
+
+**Live:** https://visa.brycegrover.com. **Release:** v1.0.0
+([CHANGELOG.md](CHANGELOG.md)).
 
 Answers to questions about U.S. student visa rules, from the regulations themselves.
 An F, M or J student asks something like "How many hours can I work on campus?" and
@@ -25,12 +29,14 @@ Official instead of guessing.
 3. **Retrieval** runs both searches, fuses them, and reranks the top 20 with a
    cross-encoder. A question with nothing relevant enough is declined here. A passage
    that ends in a colon comes back with the subparagraphs it introduces.
-4. **Generation** sends the numbered passages to Qwen2.5-1.5B-Instruct on llama.cpp,
-   which writes 2 to 4 sentences, each ending with the number of its source. Code then checks every
+4. **Generation** sends the numbered passages to Gemini (Flash-Lite), which writes 2
+   to 4 sentences, each ending with the number of its source. Code then checks every
    sentence against the passage it cites, and the page shows what failed.
 
-Everything runs on one Jetstream2 CPU instance with Docker Compose, behind Caddy for
-HTTPS. Releases are container images pinned by digest and deployed with
+Everything runs on one Google Cloud VM with Docker Compose, behind Caddy for HTTPS,
+with backups in Cloud Storage ([deployment.md](docs/deployment.md)). The team built and
+ran it on a Jetstream2 CPU instance with Qwen2.5-1.5B on llama.cpp, which is still one
+setting away (the `local-llm` profile). Releases are container images pinned by digest and deployed with
 `scripts/deploy.sh`, which runs a 26-question test set after every deploy (24 of 26
 pass in v0.9.1; [evaluation.md](docs/evaluation.md)). Logs, metrics, a Grafana dashboard and an
 SLO are in [observability.md](docs/observability.md); diagrams are in
@@ -54,7 +60,7 @@ range:
 The same from the command line:
 
 ```bash
-curl -s https://team02.cis240466.projects.jetstream-cloud.org/ask \
+curl -s https://visa.brycegrover.com/ask \
   -H 'Content-Type: application/json' \
   -d '{"question": "How many hours can I work on campus?", "visa_type": "F-1"}'
 ```
@@ -101,22 +107,23 @@ stack below.
 
 ## Run with Docker Compose
 
-The whole stack (app, llama.cpp with Qwen2.5-1.5B, Qdrant) from a fresh clone, on any
-Linux machine with Docker Compose 2.24 or newer and about 6 GB of free disk:
+The whole stack (app and Qdrant, with answers from Gemini) from a fresh clone, on any
+machine with Docker Compose 2.24 or newer. It needs a Gemini API key from Google AI
+Studio:
 
 ```bash
 git clone https://github.com/brycegrover/Student-Visa-Guide.git
 cd Student-Visa-Guide
+echo "LLM_API_KEY=<your Gemini key>" > .env && chmod 600 .env
 docker compose up -d
-docker compose ps                  # wait until app, llm and qdrant are healthy
+docker compose ps                  # wait until app and qdrant are healthy
 ```
 
-Without a local `.env`, Compose uses the deployment settings in
-`.env.production.example`; a `.env` is only for intentional overrides. If you followed
-the Quickstart, stop its server and move its `.env` aside first
-(`mv .env .env.local-backup`, and back after `docker compose down`): it selects the echo
-model, so nothing would call llama.cpp. The first start downloads the pinned model
-weights (1.1 GB) into a volume, so later starts are quick.
+Compose uses the deployment settings in `.env.production.example`; `.env` holds the key
+and any overrides. If you followed the Quickstart, move its `.env` aside first
+(`mv .env .env.local-backup`): it selects the echo model. To answer with the local
+Qwen2.5-1.5B on llama.cpp instead of Gemini, put the settings listed at the top of
+`compose.yml` in `.env`; the first start then downloads the weights (1.1 GB).
 
 The regulations are not in Git. Build them from eCFR into the named volumes once:
 
@@ -129,20 +136,23 @@ docker compose run --rm jobs python -m myapp.vectordb.loader --activate
 
 **How long a rebuild takes:** about 25 minutes from nothing on one CPU, almost all of
 it embedding: the first build of 8 CFR 214 (3,882 provision versions) took 23 minutes.
-On TEAM02 on Nov 30, re-parsing and adding 22 CFR 62 took a minute and the loader
-13 minutes for 5,489 points on two CPUs, while the old index kept serving. Restoring a
+On the team's Jetstream2 instance (2 vCPUs) on Nov 30, re-parsing and adding 22 CFR 62
+took a minute and the loader 13 minutes for 5,489 points, while the old index kept
+serving. Restoring a
 backup takes seconds instead ([runbook](docs/runbook.md#back-up-and-restore)).
 
 Day to day: `docker compose logs -f app` follows the app's logs, `docker compose down`
 stops the stack and keeps every volume (the model, the index, the catalog), and
 `docker compose up -d` starts it again. The containers also come back by themselves
-after a reboot or an unshelve (`restart: unless-stopped`). `/ready` answers 503 until
+after a reboot (`restart: unless-stopped`). `/ready` answers 503 until
 the index is built, while `/health` already answers 200.
 
-On TEAM02 the stack also runs Caddy for HTTPS and Prometheus with Grafana, and a
-release is deployed, or rolled back, with one command: `scripts/deploy.sh v0.9.1`. The
-[runbook](docs/runbook.md) has the exact commands and outputs for a fresh install, a
-deploy, a rollback, a backup, a restore and a reboot.
+On the Google Cloud VM the stack also runs Caddy for HTTPS, and a release is deployed,
+or rolled back, with one command: `scripts/deploy.sh v1.0.0`. Two scripts set it up from
+nothing: `scripts/gcp/create.sh` makes the VM, bucket, address and firewall, and
+`scripts/gcp/install.sh` installs the app on the VM
+([deployment.md](docs/deployment.md#first-setup)). The [runbook](docs/runbook.md) has
+the exact commands for a deploy, a rollback, a backup, a restore and a reboot.
 
 ## API
 
@@ -151,7 +161,7 @@ Every endpoint is also documented live at `/docs`; details are in
 locally):
 
 ```bash
-HOST=https://team02.cis240466.projects.jetstream-cloud.org
+HOST=https://visa.brycegrover.com
 ```
 
 | Endpoint | What it does |

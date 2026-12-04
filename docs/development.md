@@ -69,7 +69,7 @@ release hash, and runs `gitleaks git` over every commit.
 
 `image` runs once both pass:
 
-1. Build the image as `ghcr.io/rakupper/assignment_for_6700:sha-<commit>`. On a
+1. Build the image as `ghcr.io/brycegrover/student-visa-guide:sha-<commit>`. On a
    version tag, first check that the tag matches the version in `pyproject.toml`
 2. Smoke-test it with `scripts/smoke_image.sh`: start it on its own and check
    `/health`, the page at `/`, `/docs`, that it runs as `appuser`, and that no
@@ -86,7 +86,7 @@ A failure at any step fails the run. See results under the repository's
 ## Project layout
 
 ```text
-Assignment_for_6700/
+Student-Visa-Guide/
 ├── README.md                  # start here: team, aim, demo, quickstart, API with curl
 ├── CHANGELOG.md               # what changed for users in each release
 ├── pyproject.toml, uv.lock    # package, dependencies (dev group), tool config; pinned lockfile

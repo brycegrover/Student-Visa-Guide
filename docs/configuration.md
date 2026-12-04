@@ -13,7 +13,7 @@ every setting in the same order.
 
 | Variable | Default | Meaning and validation |
 | -------- | ------- | ---------------------- |
-| `APP_NAME` | `assignment-for-6700` | Application title; must not be empty or whitespace-only. |
+| `APP_NAME` | `student-visa-guide` | Application title; must not be empty or whitespace-only. |
 | `APP_ENVIRONMENT` | `development` | Must be `development` or `production`. |
 | `APP_DEBUG` | `false` | Boolean debug flag; must be `false` in production. |
 | `APP_ADMIN_API_KEY` | unset | Key for `/admin` routes, sent as `X-Admin-Key`. Unset or blank turns them off (404). At least 32 characters; kept secret in logs and errors. |

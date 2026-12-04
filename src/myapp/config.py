@@ -70,7 +70,7 @@ class Settings(BaseSettings):
         extra="ignore",
         hide_input_in_errors=True,  # a rejected key must not land in the logs
     )
-    name: str = Field(default="assignment-for-6700", min_length=1)
+    name: str = Field(default="student-visa-guide", min_length=1)
     environment: Literal["development", "production"] = "development"
     debug: bool = False
     llm: ModelSettings = Field(default_factory=ModelSettings)

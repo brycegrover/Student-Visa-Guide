@@ -3,7 +3,7 @@
 # Usage, on TEAM02 from the repo root: scripts/deploy.sh v0.2.0
 #
 # 1. Check out the release tag, so compose.yml and the Caddyfile match the image.
-# 2. Pull ghcr.io/rakupper/assignment_for_6700:<version> and record its digest.
+# 2. Pull ghcr.io/brycegrover/student-visa-guide:<version> and record its digest.
 # 3. Pin that digest in .env as APP_IMAGE, so restarts and reboots keep it.
 # 4. Run pending catalog migrations (each backs the catalog up first), and put the
 #    pinned GGUF in the llm-models volume (a no-op once it is there).
@@ -13,7 +13,7 @@
 # 7. Append one line to deploy.log: time, version, digest, result, details.
 set -euo pipefail
 
-REPO=ghcr.io/rakupper/assignment_for_6700
+REPO=ghcr.io/brycegrover/student-visa-guide
 LOG=deploy.log
 BASE=http://127.0.0.1:8000  # APP_BIND: the app answers only on this machine
 

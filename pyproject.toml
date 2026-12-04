@@ -4,7 +4,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "assignment-1"
+name = "student-visa-guide"
 version = "0.9.2"
 description = "RAG question answering on U.S. immigration rules for international students"
 readme = "README.md"

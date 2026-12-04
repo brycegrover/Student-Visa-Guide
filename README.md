@@ -83,8 +83,8 @@ Needs Git and [uv](https://docs.astral.sh/uv/), which installs Python 3.13 for y
 on Windows. Restart the terminal, then `uv --version` should print a version.
 
 ```bash
-git clone https://github.com/RAkupper/Assignment_for_6700.git
-cd Assignment_for_6700
+git clone https://github.com/brycegrover/Student-Visa-Guide.git
+cd Student-Visa-Guide
 uv sync --frozen                   # exact versions from uv.lock, with the dev group
 cp .env.local.example .env         # development settings: the echo model, no server needed
 uv run uvicorn myapp.app:app --reload
@@ -105,8 +105,8 @@ The whole stack (app, llama.cpp with Qwen2.5-1.5B, Qdrant) from a fresh clone, o
 Linux machine with Docker Compose 2.24 or newer and about 6 GB of free disk:
 
 ```bash
-git clone https://github.com/RAkupper/Assignment_for_6700.git
-cd Assignment_for_6700
+git clone https://github.com/brycegrover/Student-Visa-Guide.git
+cd Student-Visa-Guide
 docker compose up -d
 docker compose ps                  # wait until app, llm and qdrant are healthy
 ```

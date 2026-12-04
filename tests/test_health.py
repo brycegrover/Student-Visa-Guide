@@ -24,4 +24,4 @@ def test_health_reports_app_version() -> None:
 
 def test_version_comes_from_pyproject() -> None:
     """/health reports the installed package version, so a release needs one edit."""
-    assert client.get("/health").json()["version"] == version("assignment-1")
+    assert client.get("/health").json()["version"] == version("student-visa-guide")

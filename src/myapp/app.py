@@ -70,7 +70,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         client.close()
 
 
-VERSION = version("assignment-1")  # the one place it is set: pyproject.toml
+VERSION = version("student-visa-guide")  # the one place it is set: pyproject.toml
 app = FastAPI(
     title=settings.name,
     version=VERSION,

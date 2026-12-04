@@ -31,7 +31,7 @@ portfolio traffic. A budget alert on the billing account emails at 50%, 90%, 100
 
 ## First setup
 
-About an hour and a half, almost all of it the first index build.
+About an hour and a half the first time, almost all of it the index build.
 
 ### 1. Before you start
 
@@ -93,9 +93,10 @@ tail -f ~/install.log      # Ctrl+C stops watching, not the install
 Running it again skips the steps that are done. It refuses to start a second index
 build while a `jobs` container is still running.
 
-Measured Dec 4 on the e2-medium: the first index build (5,489 points) took about
-80 minutes, at about 53 points a minute while loading. A restore from the bucket takes
-seconds instead.
+Measured Dec 4 on the e2-medium: the first install took about 75 minutes, almost all
+of it the loader embedding 5,489 points (about 70 minutes). A restore from the bucket
+takes seconds instead. Once it was up, answers took 5 to 6 s and a declined question
+3 s, against 18.7 s for a first answer from Qwen on Jetstream2.
 
 ## HTTPS with Caddy
 

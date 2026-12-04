@@ -94,7 +94,7 @@ In v0.4.0 no answer had inline `[n]` citations; 0.5.0 fixed that (19 of 20).
 ### 0.9.0 on TEAM02
 
 0.9.0 was deployed on Nov 30 with the steps in
-[the runbook](runbook.md#rebuild-the-index-for-090): the catalog re-parsed (versioned
+[the runbook](history/jetstream2-runbook.md#rebuild-the-index-for-090): the catalog re-parsed (versioned
 headings), 22 CFR 62 added, and a new index, `provisions_v3`, with 5,489 points. The
 fetch also picked up an eCFR amendment of 2026-11-17 that removed 34 H-2A
 provisions in 214.2(h); none of them is a student rule. Every answer came from the local

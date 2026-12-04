@@ -7,7 +7,7 @@
 #    dropped SSH connection does not stop it (INSTALL_FOREGROUND=1 keeps it here).
 # 2. Pull the image CI published for this commit (or build it if there is none).
 # 3. Get the data: restore the newest backup from the bucket, or, with no backup
-#    yet, build the index from eCFR (about 30 minutes on an e2-medium).
+#    yet, build the index from eCFR (about 75 minutes on an e2-medium).
 # 4. Start the app and Caddy, and wait for /ready.
 # 5. Make a backup and install the weekly backup timer.
 set -euo pipefail
@@ -87,7 +87,7 @@ if has_index; then
 elif [[ "$(docker compose run --rm -T jobs python -m myapp.backup list 2>&1 || true)" == *gs://* ]]; then
   scripts/restore.sh latest
 else
-  echo "no backup in the bucket: building from eCFR, about 30 minutes"
+  echo "no backup in the bucket: building from eCFR, about 75 minutes"
   docker compose run --rm -T jobs python -m myapp.ingest.catalog migrate
   docker compose run --rm -T jobs python -m myapp.ingest fetch
   docker compose run --rm -T jobs python -m myapp.ingest parse

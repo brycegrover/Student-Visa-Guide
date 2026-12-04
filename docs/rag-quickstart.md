@@ -19,7 +19,7 @@ FastEmbed handles BGE/BM25 embedding resources separately.
 
 Requirements: Docker, network access for initial downloads, and available disk
 space. For Jetstream2, configure the extra disk as described in
-[deployment.md](deployment.md#data-volume-first-time-only).
+[deployment.md](history/jetstream2-deployment.md#data-volume-first-time-only).
 
 Data lives in named Docker volumes: ingestion stores its catalog at
 `/data/catalog.sqlite` in `catalog-data`, Qdrant stores its index in
@@ -129,7 +129,7 @@ is the team's llama.cpp container running Qwen.
 | `llm-models:/models` | llama.cpp generation model files |
 
 All five are named volumes in Docker's storage location. On TEAM02 that location is on
-the 40 GB Jetstream2 volume; see [deployment.md](deployment.md#data-volume-first-time-only).
+the 40 GB Jetstream2 volume; see [deployment.md](history/jetstream2-deployment.md#data-volume-first-time-only).
 
 The API creates one searcher per process. Synchronous endpoints run in FastAPI's
 worker pool. A lock serializes access to shared embedding models; LLM generation

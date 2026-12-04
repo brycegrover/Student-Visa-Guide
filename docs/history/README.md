@@ -17,3 +17,5 @@ behind a key) and a scikit-learn digit classifier (`/predict`), which was remove
 | [hw2/docker-build/](hw2/docker-build/) | HW2: Docker build logs, rebuild times and image size |
 | [d2-prototype-smoke.md](d2-prototype-smoke.md) | Deliverable 2: smoke test of the first retrieval prototype |
 | [hw3-user-brief.md](hw3-user-brief.md) | HW3: the brief our testers worked from; their findings and our replies are issues #46 to #49 |
+| [jetstream2-deployment.md](jetstream2-deployment.md) | The final project as the team ran it on Jetstream2 (TEAM02), with its measurements, until Dec 2026 |
+| [jetstream2-runbook.md](jetstream2-runbook.md) | The team's runbook for TEAM02: deploys, rollbacks, GitHub release backups, the 0.9.0 index rebuild |

@@ -1,8 +1,8 @@
 """Back up the catalog and the live Qdrant collection, and restore them (#52).
 
-Each backup is a `data-<UTC time>` release in the project repo, so a copy outlives
-TEAM02 and any one laptop. Run inside the jobs container:
-    python -m myapp.backup create --upload      # needs BACKUP_GITHUB_TOKEN
+Each backup is a `data-<UTC time>` folder in a Cloud Storage bucket, so a copy
+outlives the VM and any one laptop. Run inside the jobs container:
+    python -m myapp.backup create --upload      # needs BACKUP_GCS_BUCKET
     python -m myapp.backup create --out DIR     # a local copy only
     python -m myapp.backup list
     python -m myapp.backup restore latest       # or a tag, or --from-dir DIR
@@ -18,6 +18,7 @@ from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 import httpx2
 from loguru import logger
@@ -54,7 +55,7 @@ class BackupError(RuntimeError):
 
 
 class BackupSettings(BaseSettings):
-    """Where backups go: the GitHub repo, tag prefix, how many to keep, the token."""
+    """Where backups go: the bucket and folder, tag prefix, how many to keep."""
 
     model_config = SettingsConfigDict(
         env_prefix="BACKUP_",
@@ -62,20 +63,23 @@ class BackupSettings(BaseSettings):
         env_file_encoding="utf-8",
         str_strip_whitespace=True,
         extra="ignore",
-        hide_input_in_errors=True,  # keeps the token out of startup errors
+        hide_input_in_errors=True,  # keeps a token out of startup errors
     )
-    github_repo: str = Field(
-        default="RAkupper/Assignment_for_6700", pattern=r"^[\w.-]+/[\w.-]+$"
+    gcs_bucket: str | None = Field(
+        default=None, pattern=r"^[a-z0-9][a-z0-9._-]{1,220}$"
     )
-    github_token: SecretStr | None = None  # fine-grained: this repo, contents write
-    keep: int = Field(default=5, ge=1)  # newest data releases kept by prune
+    gcs_prefix: str = Field(default="backups/", pattern=r"^([\w.-]+/)*$")
+    # Unset on the VM, which uses its service account. Elsewhere, for one run:
+    # BACKUP_GCS_TOKEN=$(gcloud auth print-access-token)
+    gcs_token: SecretStr | None = None
+    keep: int = Field(default=5, ge=1)  # newest backups kept by prune
     tag_prefix: str = Field(default="data-", min_length=1)
     timeout_s: float = Field(default=300.0, gt=0)
 
-    @field_validator("github_token", mode="before")
+    @field_validator("gcs_bucket", "gcs_token", mode="before")
     @classmethod
-    def blank_token_is_unset(cls, value: object) -> object:
-        """Treat a blank BACKUP_GITHUB_TOKEN as unset."""
+    def blank_is_unset(cls, value: object) -> object:
+        """Treat a blank BACKUP_GCS_BUCKET or BACKUP_GCS_TOKEN as unset."""
         return None if isinstance(value, str) and not value.strip() else value
 
 
@@ -236,123 +240,153 @@ class Collections:
         self.client.close()
 
 
-class Releases:
-    """Data releases in the project repo. Reading needs no token; the repo is public."""
+class Bucket:
+    """Backups in a Cloud Storage bucket, one folder per backup.
 
-    API = "https://api.github.com"
-    UPLOADS = "https://uploads.github.com"
+    A backup is ``<prefix><tag>/`` holding the four files, with the manifest written
+    last: a folder without one is an unfinished upload and is never listed.
+    """
+
+    API = "https://storage.googleapis.com/storage/v1"
+    UPLOAD = "https://storage.googleapis.com/upload/storage/v1"
+    # The VM's service account; an IP, so it resolves from inside containers too.
+    METADATA_TOKEN = "http://169.254.169.254/computeMetadata/v1/instance/service-accounts/default/token"
 
     def __init__(
         self, settings: BackupSettings, transport: httpx2.BaseTransport | None = None
     ) -> None:
-        """Connect to the GitHub API for the configured repo."""
-        self.repo = settings.github_repo
+        """Set up the HTTP client for the configured bucket."""
+        if settings.gcs_bucket is None:
+            raise BackupError("set BACKUP_GCS_BUCKET to use the backup bucket")
+        self.bucket = settings.gcs_bucket
+        self.root = settings.gcs_prefix
         self.prefix = settings.tag_prefix
-        self.can_write = settings.github_token is not None
-        headers = {
-            "Accept": "application/vnd.github+json",
-            "X-GitHub-Api-Version": "2022-11-28",
-            "User-Agent": "dsan6700-backup",
-        }
-        if settings.github_token is not None:
-            headers["Authorization"] = (
-                f"Bearer {settings.github_token.get_secret_value()}"
-            )
+        self._token = (
+            settings.gcs_token.get_secret_value() if settings.gcs_token else None
+        )
         self._http = httpx2.Client(
-            headers=headers,
+            headers={"User-Agent": "student-visa-guide-backup"},
             timeout=settings.timeout_s,
-            follow_redirects=True,  # asset downloads redirect to storage
             transport=transport,
         )
 
+    def where(self, tag: str = "") -> str:
+        """The gs:// address of a backup, or of the backup folder."""
+        return f"gs://{self.bucket}/{self.root}{tag}"
+
+    def _auth(self) -> dict[str, str]:
+        """An Authorization header; the token is fetched once per run."""
+        if self._token is None:
+            try:
+                response = self._http.get(
+                    self.METADATA_TOKEN,
+                    headers={"Metadata-Flavor": "Google"},
+                    timeout=5,
+                )
+                response.raise_for_status()
+                self._token = str(response.json()["access_token"])
+            except (httpx2.HTTPError, ValueError, KeyError) as exc:
+                raise BackupError(
+                    "no Google credentials: run on the VM or set BACKUP_GCS_TOKEN"
+                ) from exc
+        return {"Authorization": f"Bearer {self._token}"}
+
     def _call(self, method: str, url: str, **kwargs: Any) -> httpx2.Response:
-        """Send one request to GitHub and raise BackupError on an error status."""
-        response = self._http.request(method, url, **kwargs)
+        """Send one request to Cloud Storage; raise BackupError on an error status."""
+        headers = self._auth() | kwargs.pop("headers", {})
+        response = self._http.request(method, url, headers=headers, **kwargs)
         if response.is_error:
             raise BackupError(
-                f"GitHub answered {response.status_code} to {method} {url}"
+                f"Cloud Storage answered {response.status_code} to {method} {url}"
             )
         return response
 
-    def published(self) -> list[dict[str, Any]]:
-        """Published data releases, newest first."""
-        url = f"{self.API}/repos/{self.repo}/releases"
-        found = self._call("GET", url, params={"per_page": 100}).json()
-        ours = [
-            r for r in found if r["tag_name"].startswith(self.prefix) and not r["draft"]
-        ]
-        return sorted(ours, key=lambda r: r["tag_name"], reverse=True)
+    def _object(self, name: str) -> str:
+        """The API address of one object."""
+        return f"{self.API}/b/{self.bucket}/o/{quote(name, safe='')}"
 
-    def find(self, tag: str) -> dict[str, Any]:
-        """The release with this tag, or the newest one for latest."""
+    def _objects(self, prefix: str) -> list[dict[str, Any]]:
+        """Every object whose name starts with prefix, across result pages."""
+        found: list[dict[str, Any]] = []
+        params = {"prefix": prefix, "fields": "items(name,size),nextPageToken"}
+        while True:
+            page = self._call("GET", f"{self.API}/b/{self.bucket}/o", params=params)
+            body = page.json()
+            found.extend(body.get("items", []))
+            if "nextPageToken" not in body:
+                return found
+            params["pageToken"] = body["nextPageToken"]
+
+    def published(self) -> list[tuple[str, int]]:
+        """Finished backups as (tag, total bytes), newest first."""
+        sizes: dict[str, int] = {}
+        finished: set[str] = set()
+        for item in self._objects(self.root + self.prefix):
+            tag, _, name = item["name"][len(self.root) :].partition("/")
+            sizes[tag] = sizes.get(tag, 0) + int(item.get("size", 0))
+            if name == MANIFEST:
+                finished.add(tag)
+        return sorted(
+            ((tag, sizes[tag]) for tag in finished), key=lambda t: t[0], reverse=True
+        )
+
+    def find(self, tag: str) -> str:
+        """The tag itself if that backup is finished, or the newest one for latest."""
+        tags = [t for t, _ in self.published()]
         if tag == "latest":
-            releases = self.published()
-            if not releases:
-                raise BackupError(f"no {self.prefix}* releases in {self.repo}")
-            return releases[0]
-        url = f"{self.API}/repos/{self.repo}/releases/tags/{tag}"
-        release: dict[str, Any] = self._call("GET", url).json()
-        return release
+            if not tags:
+                raise BackupError(f"no {self.prefix}* backups in {self.where()}")
+            return tags[0]
+        if tag not in tags:
+            raise BackupError(f"no finished backup {tag} in {self.where()}")
+        return tag
 
-    def publish(self, tag: str, folder: Path, names: Sequence[str], body: str) -> str:
-        """Upload to a draft, then publish, so a half-uploaded backup is never seen."""
-        if not self.can_write:
-            raise BackupError(
-                "set BACKUP_GITHUB_TOKEN in .env.backup to upload backups"
-            )
-        url = f"{self.API}/repos/{self.repo}/releases"
-        draft = self._call(
-            "POST",
-            url,
-            json={
-                "tag_name": tag,
-                "name": tag,
-                "body": body,
-                "draft": True,
-                "prerelease": True,
-            },
-        ).json()
+    def publish(self, tag: str, folder: Path, names: Sequence[str]) -> str:
+        """Upload the files, manifest last; on a failure delete what was uploaded."""
+        ordered = sorted(names, key=lambda n: n == MANIFEST)  # False sorts first
+        uploaded: list[str] = []
         try:
-            for name in names:
+            for name in ordered:
+                key = f"{self.root}{tag}/{name}"
                 self._call(
                     "POST",
-                    f"{self.UPLOADS}/repos/{self.repo}/releases/{draft['id']}/assets",
-                    params={"name": name},
+                    f"{self.UPLOAD}/b/{self.bucket}/o",
+                    params={"uploadType": "media", "name": key},
                     headers={"Content-Type": "application/octet-stream"},
                     content=(folder / name).read_bytes(),
                 )
-            done = self._call(
-                "PATCH",
-                f"{url}/{draft['id']}",
-                json={"draft": False, "make_latest": "false"},
-            ).json()
+                uploaded.append(key)
         except Exception:
-            self._call("DELETE", f"{url}/{draft['id']}")
+            for key in uploaded:
+                self._call("DELETE", self._object(key))
             raise
-        return str(done["html_url"])
+        return self.where(tag)
 
-    def download(self, release: dict[str, Any], dest: Path) -> None:
-        """Download every asset of a release into dest."""
-        for asset in release["assets"]:
-            with self._http.stream("GET", asset["browser_download_url"]) as response:
+    def download(self, tag: str, dest: Path) -> None:
+        """Download every file of a backup into dest."""
+        for item in self._objects(f"{self.root}{tag}/"):
+            name = item["name"].rsplit("/", 1)[1]
+            with self._http.stream(
+                "GET",
+                self._object(item["name"]),
+                params={"alt": "media"},
+                headers=self._auth(),
+            ) as response:
                 if response.is_error:
                     raise BackupError(
-                        f"download of {asset['name']} failed: {response.status_code}"
+                        f"download of {name} failed: {response.status_code}"
                     )
-                with (dest / asset["name"]).open("wb") as out:
+                with (dest / name).open("wb") as out:
                     for chunk in response.iter_bytes():
                         out.write(chunk)
 
     def prune(self, keep: int) -> list[str]:
-        """Delete all but the newest `keep` data releases and their tags."""
+        """Delete all but the newest `keep` backups."""
         removed = []
-        for old in self.published()[keep:]:
-            self._call("DELETE", f"{self.API}/repos/{self.repo}/releases/{old['id']}")
-            self._call(
-                "DELETE",
-                f"{self.API}/repos/{self.repo}/git/refs/tags/{old['tag_name']}",
-            )
-            removed.append(old["tag_name"])
+        for tag, _ in self.published()[keep:]:
+            for item in self._objects(f"{self.root}{tag}/"):
+                self._call("DELETE", self._object(item["name"]))
+            removed.append(tag)
         return removed
 
     def close(self) -> None:
@@ -450,9 +484,13 @@ def main(argv: Sequence[str] | None = None) -> None:
     sub = parser.add_subparsers(dest="command", required=True)
     make = sub.add_parser("create", help="back up the catalog and the live collection")
     make.add_argument("--out", type=Path, help="also keep the files in this folder")
-    make.add_argument("--upload", action="store_true", help="publish a data release")
-    sub.add_parser("list", help="show the data releases, newest first")
-    back = sub.add_parser("restore", help="restore a data release or a local folder")
+    make.add_argument(
+        "--upload", action="store_true", help="upload it to the backup bucket"
+    )
+    sub.add_parser("list", help="show the backups in the bucket, newest first")
+    back = sub.add_parser(
+        "restore", help="restore a backup from the bucket or a local folder"
+    )
     back.add_argument("tag", nargs="?", default="latest")
     back.add_argument("--from-dir", type=Path, help="a folder made by create --out")
     back.add_argument(
@@ -462,52 +500,62 @@ def main(argv: Sequence[str] | None = None) -> None:
     setup_logging(json_lines=False)
 
     settings = BackupSettings()
-    releases = Releases(settings)
-    try:
-        if args.command == "list":
-            for r in releases.published():
-                sizes = sum(a["size"] for a in r["assets"]) // 1_000_000
-                logger.info("{}  {} MB  {}", r["tag_name"], sizes, r["html_url"])
-            return
-        data_dir = IngestSettings().data_dir
-        collections = Collections(QdrantSettings())
+    if args.command == "list":
         try:
-            with tempfile.TemporaryDirectory() as tmp:
-                work = Path(tmp)
-                if args.command == "create":
-                    if not args.upload and args.out is None:
-                        parser.error("create needs --upload, --out DIR, or both")
-                    folder = args.out or work
-                    folder.mkdir(parents=True, exist_ok=True)
-                    manifest = create(folder, data_dir, collections)
-                    logger.info(
-                        "backed up {} ({} points)", manifest.collection, manifest.points
-                    )
-                    if args.upload:
-                        tag = f"{settings.tag_prefix}{datetime.now(UTC):%Y%m%dT%H%M%SZ}"
-                        body = f"```json\n{manifest.model_dump_json(indent=2)}\n```"
-                        names = [CATALOG, FILES, SNAPSHOT, MANIFEST]
-                        logger.info(
-                            "published {}", releases.publish(tag, folder, names, body)
-                        )
-                        for gone in releases.prune(settings.keep):
-                            logger.info("pruned {}", gone)
-                    return
-                folder = args.from_dir or work
-                if args.from_dir is None:
-                    release = releases.find(args.tag)
-                    logger.info("downloading {}", release["tag_name"])
-                    releases.download(release, work)
-                for line in restore(
-                    folder, data_dir, collections, not args.no_activate
-                ):
-                    logger.info(line)
+            listing = Bucket(settings)
+        except BackupError as exc:
+            raise SystemExit(f"error: {exc}") from exc
+        try:
+            for tag, size in listing.published():
+                logger.info("{}  {} MB  {}", tag, size // 1_000_000, listing.where(tag))
         except BackupError as exc:
             raise SystemExit(f"error: {exc}") from exc
         finally:
-            collections.close()
+            listing.close()
+        return
+    if args.command == "create" and not args.upload and args.out is None:
+        parser.error("create needs --upload, --out DIR, or both")
+    needs_bucket = (
+        args.command == "create"
+        and args.upload
+        or (args.command == "restore" and args.from_dir is None)
+    )
+    try:
+        bucket = Bucket(settings) if needs_bucket else None  # before any work starts
+    except BackupError as exc:
+        raise SystemExit(f"error: {exc}") from exc
+    data_dir = IngestSettings().data_dir
+    collections = Collections(QdrantSettings())
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            if args.command == "create":
+                folder = args.out or work
+                folder.mkdir(parents=True, exist_ok=True)
+                manifest = create(folder, data_dir, collections)
+                logger.info(
+                    "backed up {} ({} points)", manifest.collection, manifest.points
+                )
+                if bucket is not None:
+                    tag = f"{settings.tag_prefix}{datetime.now(UTC):%Y%m%dT%H%M%SZ}"
+                    names = [CATALOG, FILES, SNAPSHOT, MANIFEST]
+                    logger.info("published {}", bucket.publish(tag, folder, names))
+                    for gone in bucket.prune(settings.keep):
+                        logger.info("pruned {}", gone)
+                return
+            folder = args.from_dir or work
+            if bucket is not None:
+                tag = bucket.find(args.tag)
+                logger.info("downloading {}", bucket.where(tag))
+                bucket.download(tag, work)
+            for line in restore(folder, data_dir, collections, not args.no_activate):
+                logger.info(line)
+    except BackupError as exc:
+        raise SystemExit(f"error: {exc}") from exc
     finally:
-        releases.close()
+        collections.close()
+        if bucket is not None:
+            bucket.close()
 
 
 if __name__ == "__main__":

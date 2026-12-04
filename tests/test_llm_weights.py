@@ -40,7 +40,12 @@ def test_compose_fetches_the_weights_before_llm_starts() -> None:
     services = compose["services"]
     weights = services["llm-weights"]
     assert weights["command"] == ["python", "-m", "myapp.llm_weights"]
-    assert "profiles" not in weights  # so a plain "docker compose up -d" runs it
+    assert (
+        weights["profiles"] == services["llm"]["profiles"]
+    )  # starts whenever llm does
+    assert (
+        services["app"]["depends_on"]["llm"]["required"] is False
+    )  # Gemini needs no llm
     assert services["llm"]["depends_on"]["llm-weights"] == {
         "condition": "service_completed_successfully"
     }

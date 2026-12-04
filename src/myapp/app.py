@@ -93,9 +93,11 @@ async def no_store_private(
         response.headers["Cache-Control"] = "no-store"
     elif request.url.path.startswith("/assets/") and response.status_code == 200:
         # The page links assets as ?v=<version>, so a release changes the URL.
+        # Font files never change under their name, and CSS cannot add ?v.
         versioned = request.query_params.get("v") == VERSION
+        fixed = versioned or request.url.path.startswith("/assets/fonts/")
         response.headers["Cache-Control"] = (
-            "public, max-age=31536000, immutable" if versioned else "no-cache"
+            "public, max-age=31536000, immutable" if fixed else "no-cache"
         )
     return response
 

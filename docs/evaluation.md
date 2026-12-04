@@ -108,7 +108,7 @@ deploy is kept for comparison (its speed is not comparable: the laptop has a GPU
 | Correct source ranked first | 15/20 | 16/21 | 16/21 |
 | Answers that passed | 19/21 | 20/22 | 20/22 |
 | Answers with inline citations | 18/20 | 19/21 | 19/21 |
-| Declined when it should | 4/4 | 4/4 | 4/4 |
+| Declined when it should | not recorded | 4/4 | 4/4 |
 | Sentences backed by their source | not measured | 26/58 | 19/62 |
 | Median seconds per question | 22.0 | 0.5 | 23.0 |
 
@@ -248,7 +248,7 @@ v1.0.0, then v1.0.1 23 minutes later, which moved Qdrant from 1.19.2 to 1.20.3.
 | Answers that passed | not recorded | 19/22 | 20/22 |
 | Answers with inline citations | 20/21 | 19/21 | 19/21 |
 | Sentences backed by their source | 34/42 | 36/39 | 37/40 |
-| Declined when it should | 4/4 | 4/4 | 4/4 |
+| Declined when it should | not recorded | 4/4 | 4/4 |
 | Median seconds per question | 4.1 (cached; 22.3 in 0.9.1) | 5.95 | 5.6 |
 
 The same two cases fail, `degree-years` and `opt-length`, for the reasons in the

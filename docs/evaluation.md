@@ -233,6 +233,36 @@ was backed. The median is not comparable: the same 26 questions had been asked
 through the site an hour earlier (median 22.5 s then), so the model server most
 likely reused their processed prompts.
 
+### 1.0 (Gemini on Google Cloud)
+
+1.0 answers with Gemini (`gemini-3.5-flash-lite`, `reasoning_effort` low) instead of
+Qwen2.5-1.5B, on an e2-medium VM. Search, the index (5,489 points) and the prompt are
+unchanged. `scripts/deploy.sh` ran the test set after each deploy on Dec 4:
+v1.0.0, then v1.0.1 23 minutes later, which moved Qdrant from 1.19.2 to 1.20.3.
+
+| Metric | 0.9.2 (Qwen, TEAM02, Dec 2) | 1.0.0 (Gemini, GCP, Dec 4) | 1.0.1 (Gemini, GCP, Dec 4) |
+| --- | --- | --- | --- |
+| All cases passed | 24/26 | 23/26 | 24/26 |
+| Correct source retrieved | 19/21 | 19/21 | 19/21 |
+| Correct source ranked first | 16/21 | 16/21 | 16/21 |
+| Answers that passed | not recorded | 19/22 | 20/22 |
+| Answers with inline citations | 20/21 | 19/21 | 19/21 |
+| Sentences backed by their source | 34/42 | 36/39 | 37/40 |
+| Declined when it should | not recorded | 4/4 | 4/4 |
+| Median seconds per question | 4.1 (cached; 22.3 in 0.9.1) | 5.95 | 5.6 |
+
+The same two cases fail, `degree-years` and `opt-length`, for the reasons in the
+table above: the right passage never reaches the model, so the model cannot fix them.
+Retrieval is identical across the Qdrant upgrade, which converted the stored
+collection on its first start.
+
+`reduced-load-medical` failed under 1.0.0 and passed under 1.0.1 with the same
+sources, so the difference is in Gemini's wording: it does not give the same answer
+every time, even at temperature 0. Treat one run as plus or minus one case.
+
+Answers take about 4 times less time than with Qwen on Jetstream2. The slowest case
+was `opt-unemployment` at 13.8 s, well inside the 45 s SLO.
+
 ## Add a question
 
 Add an object to `questions.json`:
